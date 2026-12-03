@@ -4,6 +4,9 @@ updates:
     directory: /
     schedule:
       interval: weekly
+      day: monday
+      time: "00:00"
+      timezone: Asia/Singapore
     # Every go.mod change triggers the full CI package matrix
     # (test.yml treats root go.mod/go.sum as "test everything"),
     # so fewer, bigger PRs directly reduce full-matrix runs.
@@ -26,6 +29,9 @@ updates:
     directory: /
     schedule:
       interval: weekly
+      day: monday
+      time: "00:00"
+      timezone: Asia/Singapore
     groups:
       actions:
         patterns:
