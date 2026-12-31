@@ -1,4 +1,4 @@
-package minio_test
+package silo_test
 
 import (
 	"fmt"
@@ -7,30 +7,30 @@ import (
 
 	"github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/credentials"
-	container "github.com/narwhl/mockestra/minio"
+	container "github.com/narwhl/mockestra/silo"
 	"github.com/testcontainers/testcontainers-go"
 	"go.uber.org/fx"
 	"go.uber.org/fx/fxtest"
 )
 
-func TestMinioModule(t *testing.T) {
+func TestSiloModule(t *testing.T) {
 	app := fxtest.New(
 		t,
 		fx.NopLogger,
 		fx.Supply(
 			fx.Annotate(
 				"latest",
-				fx.ResultTags(`name:"minio_version"`),
+				fx.ResultTags(`name:"silo_version"`),
 			),
 		),
 		fx.Supply(fx.Annotate(
-			fmt.Sprintf("minio-test-%x", time.Now().Unix()),
+			fmt.Sprintf("silo-test-%x", time.Now().Unix()),
 			fx.ResultTags(`name:"prefix"`),
 		)),
 		container.Module(),
 		fx.Invoke(func(params struct {
 			fx.In
-			Container testcontainers.Container `name:"minio"`
+			Container testcontainers.Container `name:"silo"`
 		}) {
 			endpoint, err := params.Container.PortEndpoint(t.Context(), container.Port, "")
 			if err != nil {
@@ -57,7 +57,7 @@ func TestMinioModule(t *testing.T) {
 	})
 }
 
-func TestMinioModule_WithBucket(t *testing.T) {
+func TestSiloModule_WithBucket(t *testing.T) {
 	expectedBucket := "test-bucket"
 	app := fxtest.New(
 		t,
@@ -65,11 +65,11 @@ func TestMinioModule_WithBucket(t *testing.T) {
 		fx.Supply(
 			fx.Annotate(
 				"latest",
-				fx.ResultTags(`name:"minio_version"`),
+				fx.ResultTags(`name:"silo_version"`),
 			),
 		),
 		fx.Supply(fx.Annotate(
-			fmt.Sprintf("minio-test-%x", time.Now().Unix()),
+			fmt.Sprintf("silo-test-%x", time.Now().Unix()),
 			fx.ResultTags(`name:"prefix"`),
 		)),
 		container.Module(
@@ -77,7 +77,7 @@ func TestMinioModule_WithBucket(t *testing.T) {
 		),
 		fx.Invoke(func(params struct {
 			fx.In
-			Container testcontainers.Container `name:"minio"`
+			Container testcontainers.Container `name:"silo"`
 		}) {
 			endpoint, err := params.Container.PortEndpoint(t.Context(), container.Port, "")
 			if err != nil {
