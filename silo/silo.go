@@ -1,4 +1,4 @@
-package minio
+package silo
 
 import (
 	"context"
@@ -15,15 +15,18 @@ import (
 )
 
 const (
-	Tag         = "minio"
-	Image       = "pgsty/minio"
+	Tag         = "silo"
+	Image       = "pgsty/silo"
 	Port        = "9000/tcp"
 	ConsolePort = "9001/tcp"
 
-	ContainerPrettyName = "Minio"
+	ContainerPrettyName = "Silo"
 )
 
-type MinioCredentials struct {
+// SiloCredentials are the root credentials of the SILO server. SILO is a MinIO
+// fork: it reads them from MINIO_ROOT_USER and MINIO_ROOT_PASSWORD, and falls
+// back to minioadmin/minioadmin when both are unset.
+type SiloCredentials struct {
 	AccessKeyID     string
 	SecretAccessKey string
 }
@@ -52,7 +55,7 @@ func WithBucket(bucketName string) testcontainers.CustomizeRequestOption {
 						Secure: false,
 					})
 					if err != nil {
-						return fmt.Errorf("failed to create minio client: %w", err)
+						return fmt.Errorf("failed to create silo client: %w", err)
 					}
 					exists, err := client.BucketExists(ctx, bucketName)
 					if err != nil {
@@ -72,7 +75,7 @@ func WithBucket(bucketName string) testcontainers.CustomizeRequestOption {
 	}
 }
 
-func WithObjectStorageCredentials(credentials MinioCredentials) testcontainers.CustomizeRequestOption {
+func WithObjectStorageCredentials(credentials SiloCredentials) testcontainers.CustomizeRequestOption {
 	return func(req *testcontainers.GenericContainerRequest) error {
 		req.Env["MINIO_ROOT_USER"] = credentials.AccessKeyID
 		req.Env["MINIO_ROOT_PASSWORD"] = credentials.SecretAccessKey
@@ -83,8 +86,8 @@ func WithObjectStorageCredentials(credentials MinioCredentials) testcontainers.C
 type RequestParams struct {
 	fx.In
 	Prefix  string                               `name:"prefix" optional:"true"`
-	Version string                               `name:"minio_version"`
-	Opts    []testcontainers.ContainerCustomizer `group:"minio"`
+	Version string                               `name:"silo_version"`
+	Opts    []testcontainers.ContainerCustomizer `group:"silo"`
 }
 
 func New(p RequestParams) (*testcontainers.GenericContainerRequest, error) {
@@ -101,6 +104,7 @@ func New(p RequestParams) (*testcontainers.GenericContainerRequest, error) {
 				"--console-address",
 				fmt.Sprintf(":%s", strings.TrimSuffix(ConsolePort, "/tcp")),
 			},
+			// SILO keeps MinIO's unauthenticated /minio/health/* probes.
 			WaitingFor: wait.ForHTTP("/minio/health/live").WithPort(Port),
 			ExposedPorts: []string{
 				Port,
@@ -123,12 +127,12 @@ func New(p RequestParams) (*testcontainers.GenericContainerRequest, error) {
 type ContainerParams struct {
 	fx.In
 	Lifecycle fx.Lifecycle
-	Request   *testcontainers.GenericContainerRequest `name:"minio"`
+	Request   *testcontainers.GenericContainerRequest `name:"silo"`
 }
 
 type Result struct {
 	fx.Out
-	Container      testcontainers.Container `name:"minio"`
+	Container      testcontainers.Container `name:"silo"`
 	ContainerGroup testcontainers.Container `group:"containers"`
 }
 
@@ -140,11 +144,11 @@ func Actualize(p ContainerParams) (Result, error) {
 
 	p.Lifecycle.Append(fx.Hook{
 		OnStart: func(ctx context.Context) error {
-			minioEndpoint, err := c.Endpoint(ctx, "")
+			siloEndpoint, err := c.Endpoint(ctx, "")
 			if err != nil {
 				return fmt.Errorf("failed to get %s endpoint: %w", ContainerPrettyName, err)
 			}
-			slog.Info(fmt.Sprintf("%s container is running at", ContainerPrettyName), "addr", minioEndpoint)
+			slog.Info(fmt.Sprintf("%s container is running at", ContainerPrettyName), "addr", siloEndpoint)
 			return nil
 		},
 		OnStop: func(ctx context.Context) error {
@@ -170,7 +174,7 @@ var Module = mockestra.BuildContainerModule(
 	fx.Provide(
 		fx.Annotate(
 			New,
-			fx.ResultTags(`name:"minio"`),
+			fx.ResultTags(`name:"silo"`),
 		),
 		Actualize,
 	),

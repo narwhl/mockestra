@@ -230,7 +230,7 @@ graph LR
 | **valkey** | `valkey/valkey` | Valkey (Redis fork) | None |
 | **timescaledb** | `timescale/timescaledb` | TimescaleDB (Postgres extension) | None |
 | **nats** | `nats` | NATS messaging system | None |
-| **minio** | `pgsty/minio` | MinIO object storage | None |
+| **silo** | `pgsty/silo` | Silo object storage (S3-compatible MinIO fork) | None |
 | **rustfs** | `rustfs/rustfs` | RustFS object storage (S3-compatible) | None |
 | **versitygw** | `versity/versitygw` | Versity S3 Gateway | None |
 | **temporal** | `temporalio/auto-setup` | Temporal workflow engine | None |
@@ -241,7 +241,6 @@ graph LR
 | **hydra** | `oryd/hydra` | Ory Hydra OAuth2 server | PostgreSQL |
 | **kratos** | `oryd/kratos` | Ory Kratos identity server | PostgreSQL, Hydra, Mailslurper |
 | **zitadel** | `ghcr.io/zitadel/zitadel` | ZITADEL identity platform | PostgreSQL |
-| **concourse** | `concourse/concourse` | Concourse CI/CD | PostgreSQL |
 | **mailslurper** | `oryd/mailslurper` | Email testing tool | None |
 | **kanidm** | `kanidm/server` | Kanidm identity platform | None |
 | **lgtm** | `grafana/otel-lgtm` | Grafana LGTM stack | None |
@@ -400,6 +399,66 @@ postgres.Module(
 )
 ```
 
+### S3-Compatible Storage with AWS SDK for Go v2
+
+The `silo`, `rustfs`, and `versitygw` modules expose an S3 API on their `Port` constant.
+To reach it with the AWS SDK, build the client directly instead of going through
+`config.LoadDefaultConfig`, which would otherwise pick up your real AWS credentials:
+
+```go
+import (
+    "context"
+    "strings"
+
+    "github.com/aws/aws-sdk-go-v2/aws"
+    "github.com/aws/aws-sdk-go-v2/credentials"
+    "github.com/aws/aws-sdk-go-v2/service/s3"
+    "github.com/narwhl/mockestra"
+    "github.com/narwhl/mockestra/silo"
+    "github.com/testcontainers/testcontainers-go"
+    "go.uber.org/fx"
+)
+
+func TestWithSilo(t *testing.T) {
+    mockestra.Run(t,
+        fx.Supply(fx.Annotate("latest", fx.ResultTags(`name:"silo_version"`))),
+        silo.Module(silo.WithBucket("test-bucket")),
+
+        fx.Invoke(func(params struct {
+            fx.In
+            Container testcontainers.Container `name:"silo"`
+        }) {
+            endpoint, err := params.Container.PortEndpoint(context.Background(), silo.Port, "http")
+            if err != nil {
+                t.Fatalf("Failed to get endpoint: %v", err)
+            }
+
+            client := s3.New(s3.Options{
+                BaseEndpoint: aws.String(endpoint),
+                Region:       "us-east-1",
+                Credentials:  credentials.NewStaticCredentialsProvider("minioadmin", "minioadmin", ""),
+                UsePathStyle: true,
+            })
+
+            _, err = client.PutObject(context.Background(), &s3.PutObjectInput{
+                Bucket: aws.String("test-bucket"),
+                Key:    aws.String("hello.txt"),
+                Body:   strings.NewReader("hello"),
+            })
+            if err != nil {
+                t.Fatalf("Failed to put object: %v", err)
+            }
+        }),
+    )
+}
+```
+
+- The `"http"` scheme makes `PortEndpoint` return the `http://host:port` URL that `BaseEndpoint` expects.
+- `UsePathStyle` is required: with the default virtual-host addressing the bucket moves into the hostname (`test-bucket.localhost`), which Silo rejects with `400 MalformedXML`.
+- `Region` is optional once `BaseEndpoint` is set; Silo accepts any value.
+
+Swap in the `rustfs` or `versitygw` module and that module's credentials to target them instead.
+
 ### Version Management
 
 ```go
@@ -532,11 +591,6 @@ Contributions are welcome! To add a new module:
 5. Update this README
 
 Run a module's integration tests with `go test -v ./<module>` and a running Docker daemon.
-Concourse also needs privileged containers to run its nested task worker.
-Its CI job uses `ubuntu-24.04`, the last passing runner before `ubuntu-latest` moved to
-Ubuntu 26.04 and its build-event connection began hanging; other modules continue to
-use `ubuntu-latest`. Concourse build-event checks have a two-minute deadline per build
-and print the Concourse container logs on failure.
 
 ## License
 

@@ -23,7 +23,7 @@ type proxyConfig struct {
 //
 // Example:
 //
-//	concourse.NewProxy("API", concourse.Port, proxy.WithListenPort(58033))
+//	hydra.NewProxy("API", hydra.Port, proxy.WithListenPort(58033))
 func WithListenPort(port int) Option {
 	return func(c *proxyConfig) {
 		c.listenPort = strconv.Itoa(port)
